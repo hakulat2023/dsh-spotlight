@@ -1,6 +1,6 @@
 {
   "name": "dsh-spotlight",
-  "version": "1.0.3",
+  "version": "1.1.0",
   "description": "One shortcut, everything at your fingertips — a Spotlight-style command palette for DeepSeek Harness. Launch pages, panels, sessions, themes, and any registered command in seconds.",
   "type": "module",
   "main": "index.js",
@@ -36,6 +36,7 @@
     "cordis"
   ],
   "engines": {
+    "dsh": "^0.3.0-rc.4",
     "node": ">=20"
   },
   "author": "hakulat2023",
@@ -55,7 +56,18 @@
     },
     "client": {
       "platform": "web",
-      "immediately": true
+      "immediately": true,
+      "inject": [
+        "@deepseek-ai/dsh-api-remotes",
+        "@deepseek-ai/dsh-client-locale",
+        "@deepseek-ai/dsh-client-shortcuts",
+        "@deepseek-ai/dsh-client-ui-layout",
+        "@deepseek-ai/dsh-client-ui-renderer",
+        "@deepseek-ai/dsh-client-ui-settings-general",
+        "@deepseek-ai/dsh-client-ui-sidebar-right",
+        "@deepseek-ai/dsh-client-ui-theme",
+        "@deepseek-ai/dsh-client-ui-workspace"
+      ]
     }
   }
 }

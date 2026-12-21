@@ -1,5 +1,19 @@
 # Changelog
 
+## 1.1.0 — 2026-12-21
+
+- Support DeepSeek Harness `0.3.0-rc.4` and declare `engines.dsh`
+  (`^0.3.0-rc.4`).
+- Move the palette stylesheet from a module-evaluation DOM side effect to the
+  Client module `meta().stylesheets` contract, so DSH owns the `<style>` element
+  and removes it on disable or HMR teardown.
+- Declare the built-in client providers in `dsh.client.inject` for the current
+  client prefetch graph.
+- Mark the palette overlay as a window-drag exclusion so macOS Desktop does not
+  treat pointer input over the palette as a title-bar drag.
+- Update the requirements, install pins, architecture notes, and verification
+  suite for the current DSH client module model.
+
 ## 1.0.3 — 2026-11-05
 
 - Add settings deep links: every entry in the shell's `settings.section` slot

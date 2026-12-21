@@ -7,9 +7,6 @@ window.__ModuleLoader__.load({
 
     /** Locale namespace owned by this plugin. */
     const NS = 'dsh-spotlight';
-    /** Stable id for the one stylesheet this bundle owns. */
-    const STYLE_ID = 'dsh-spotlight/client.css';
-
     /* ------------------------------------------------------------------ *
      * Module-level store: open state + command registry.
      * Other client plugins reach the same registry through the
@@ -951,35 +948,6 @@ window.__ModuleLoader__.load({
     }
 
     /* ------------------------------------------------------------------ *
-     * Styles — theme tokens only.
-     *
-     * A static client bundle has no `styles` closure symbol; only dynamic
-     * client code is handed one. Injecting the tag during materialization
-     * lets the module system claim it as this package's owned style and
-     * remove it on unload, which is the same contract shipped first-party
-     * bundles follow.
-     * ------------------------------------------------------------------ */
-    const CSS = `
-.dsh-spotlight-backdrop{position:fixed;inset:0;z-index:9999;background:rgba(0,0,0,.35);display:flex;align-items:flex-start;justify-content:center;padding-top:12vh;}
-.dsh-spotlight-panel{width:min(720px,92vw);max-height:60vh;display:flex;flex-direction:column;background:var(--dsw-specific-input-major,var(--dsw-alias-bg-layer-2));border:1px solid var(--dsw-alias-border-l1);border-radius:12px;box-shadow:0 12px 40px rgba(0,0,0,.25);overflow:hidden;}
-.dsh-spotlight-input{margin:0;border:none;outline:none;background:transparent;color:var(--dsw-alias-label-primary);font-size:16px;padding:14px 16px;border-bottom:1px solid var(--dsw-alias-border-l1);}
-.dsh-spotlight-list{list-style:none;margin:0;padding:6px;overflow-y:auto;}
-.dsh-spotlight-group{font-size:11px;color:var(--dsw-alias-label-secondary);padding:8px 10px 4px;text-transform:uppercase;letter-spacing:.04em;}
-.dsh-spotlight-item{display:flex;align-items:center;gap:8px;padding:9px 10px;border-radius:8px;cursor:pointer;color:var(--dsw-alias-label-primary);font-size:14px;}
-.dsh-spotlight-item.active{background:var(--dsw-alias-interactive-bg-hover,var(--dsw-alias-bg-layer-3));}
-.dsh-spotlight-item-title{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
-.dsh-spotlight-item-hint{font-size:11px;color:var(--dsw-alias-label-secondary);}
-.dsh-spotlight-empty{padding:20px;text-align:center;color:var(--dsw-alias-label-secondary);font-size:13px;}
-.dsh-spotlight-foot{padding:6px 12px;border-top:1px solid var(--dsw-alias-border-l1);font-size:11px;color:var(--dsw-alias-label-secondary);}
-`;
-    if (typeof document !== 'undefined' && document.querySelector(`style[data-plugin-css="${STYLE_ID}"]`) === null) {
-      const style = document.createElement('style');
-      style.dataset.pluginCss = STYLE_ID;
-      style.textContent = CSS;
-      if (document.head) document.head.appendChild(style);
-    }
-
-    /* ------------------------------------------------------------------ *
      * Palette component.
      * ------------------------------------------------------------------ */
     function commandText(cmd, t) {
@@ -1096,6 +1064,7 @@ window.__ModuleLoader__.load({
 
       return h('div', {
         className: 'dsh-spotlight-backdrop',
+        'data-window-drag-exclude': true,
         onMouseDown: (e) => { if (e.target === e.currentTarget) store.close(); },
       },
         h('div', {
@@ -1265,4 +1234,31 @@ window.__ModuleLoader__.load({
       };
     }
   },
+  /**
+   * Styles — theme tokens only.
+   *
+   * DSH's Client renderer evaluates `meta()` and owns the resulting
+   * `<style data-plugin data-path>` elements. Keeping the CSS in module
+   * metadata means disable/HMR teardown removes it with this module, without
+   * a global DOM side effect during evaluation.
+   */
+  meta: () => ({
+    stylesheets: {
+      'client.css': {
+        text: () => `
+.dsh-spotlight-backdrop{position:fixed;inset:0;z-index:9999;background:rgba(0,0,0,.35);display:flex;align-items:flex-start;justify-content:center;padding-top:12vh;}
+.dsh-spotlight-panel{width:min(720px,92vw);max-height:60vh;display:flex;flex-direction:column;background:var(--dsw-specific-input-major,var(--dsw-alias-bg-layer-2));border:1px solid var(--dsw-alias-border-l1);border-radius:12px;box-shadow:0 12px 40px rgba(0,0,0,.25);overflow:hidden;}
+.dsh-spotlight-input{margin:0;border:none;outline:none;background:transparent;color:var(--dsw-alias-label-primary);font-size:16px;padding:14px 16px;border-bottom:1px solid var(--dsw-alias-border-l1);}
+.dsh-spotlight-list{list-style:none;margin:0;padding:6px;overflow-y:auto;}
+.dsh-spotlight-group{font-size:11px;color:var(--dsw-alias-label-secondary);padding:8px 10px 4px;text-transform:uppercase;letter-spacing:.04em;}
+.dsh-spotlight-item{display:flex;align-items:center;gap:8px;padding:9px 10px;border-radius:8px;cursor:pointer;color:var(--dsw-alias-label-primary);font-size:14px;}
+.dsh-spotlight-item.active{background:var(--dsw-alias-interactive-bg-hover,var(--dsw-alias-bg-layer-3));}
+.dsh-spotlight-item-title{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+.dsh-spotlight-item-hint{font-size:11px;color:var(--dsw-alias-label-secondary);}
+.dsh-spotlight-empty{padding:20px;text-align:center;color:var(--dsw-alias-label-secondary);font-size:13px;}
+.dsh-spotlight-foot{padding:6px 12px;border-top:1px solid var(--dsw-alias-border-l1);font-size:11px;color:var(--dsw-alias-label-secondary);}
+`,
+      },
+    },
+  }),
 });

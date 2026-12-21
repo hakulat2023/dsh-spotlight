@@ -2,13 +2,15 @@
  * Behavioural smoke test for dsh-spotlight's client half.
  *
  * The bundle is a browser module in the `window.__ModuleLoader__.load({id,
- * factory})` shape, so this test evaluates it in a VM with the smallest DOM,
- * React, and Cordis-context doubles the module actually touches. It verifies
- * the two contracts that matter for boot and for the palette itself:
+ * factory, meta})` shape, so this test evaluates it in a VM with the smallest
+ * DOM, React, and Cordis-context doubles the module actually touches. It
+ * verifies the contracts that matter for boot and for the palette itself:
  *
- *  - applying the plugin registers exactly one owned stylesheet, one locale
- *    namespace, the built-in commands, the `spotlight` service, the keyboard
- *    listener, and one `shell.overlay` entry without throwing;
+ *  - evaluating the bundle exposes one renderer-owned stylesheet through
+ *    `meta()` without touching the DOM;
+ *  - applying the plugin registers one locale namespace, the built-in
+ *    commands, the `spotlight` service, the keyboard listener, and one
+ *    `shell.overlay` entry without throwing;
  *  - the registered component renders, filters, runs a command, and closes.
  *
  * Run with `npm test`.
@@ -21,12 +23,26 @@ import vm from 'node:vm';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const source = readFileSync(join(here, '..', 'client.js'), 'utf8');
+const manifest = JSON.parse(readFileSync(join(here, '..', 'package.json'), 'utf8'));
+
+assert.equal(manifest.dsh.bundle.patch, './cordis.patch.yml');
+assert.equal(manifest.dsh.client.platform, 'web');
+assert.equal(manifest.dsh.client.immediately, true);
+assert.equal(manifest.engines.dsh, '^0.3.0-rc.4', 'the declared DSH range starts at the verified release');
+for (const provider of [
+  '@deepseek-ai/dsh-client-locale',
+  '@deepseek-ai/dsh-client-shortcuts',
+  '@deepseek-ai/dsh-client-ui-layout',
+  '@deepseek-ai/dsh-client-ui-renderer',
+]) {
+  assert.ok(manifest.dsh.client.inject.includes(provider), `${provider} is part of the client prefetch graph`);
+}
 
 /* ------------------------------------------------------------------ *
  * Minimal browser doubles.
  * ------------------------------------------------------------------ */
 function createDocument() {
-  const styleTags = [];
+  const createdElements = [];
   const listeners = new Map();
   const activeElement = { focus() { this.focused = true; }, focused: false };
   const document = {
@@ -63,27 +79,27 @@ function createDocument() {
       dispatchEvent(event) { document.dispatched.push(event); return true; },
     },
     head: {
-      appendChild(node) { if (node && node.tagName === 'STYLE') styleTags.push(node); },
+      appendChild(node) { if (node && !createdElements.includes(node)) createdElements.push(node); },
     },
     querySelector(selector) {
       if (selector.includes('settings.launcher')) return document.launcher;
       if (selector.includes('sidebar.workspaces')) return document.sidebarScope;
       if (selector.includes('settings.section')) return document.settingsOpened ? {} : null;
       if (selector.includes('aria-modal')) return document.modal;
-      const match = /^style\[data-plugin-css="(.+)"\]$/.exec(selector);
-      if (!match) return null;
-      return styleTags.find((tag) => tag.dataset.pluginCss === match[1]) ?? null;
+      return null;
     },
     querySelectorAll(selector) {
       return selector === '[role="menuitem"]' && document.menuOpen ? [document.menu] : [];
     },
     createElement(tagName) {
-      return {
+      const element = {
         tagName: String(tagName).toUpperCase(),
         dataset: {},
         textContent: '',
-        remove() { const index = styleTags.indexOf(this); if (index >= 0) styleTags.splice(index, 1); },
+        remove() { const index = createdElements.indexOf(this); if (index >= 0) createdElements.splice(index, 1); },
       };
+      createdElements.push(element);
+      return element;
     },
     addEventListener(type, listener) {
       if (!listeners.has(type)) listeners.set(type, []);
@@ -98,7 +114,7 @@ function createDocument() {
       for (const listener of [...(listeners.get('keydown') ?? [])]) listener(event);
     },
     keydownListeners: () => listeners.get('keydown') ?? [],
-    styleTags,
+    createdElements,
   };
   return document;
 }
@@ -378,8 +394,14 @@ const sandbox = {
 vm.runInNewContext(source, sandbox, { filename: 'client.js' });
 
 assert.equal(registrations.length, 1, 'client.js registers exactly one module');
+assert.equal(document.createdElements.length, 0, 'evaluating the bundle leaves stylesheet installation to the renderer');
 const module = registrations[0];
 assert.equal(module.id, 'dsh-spotlight');
+assert.equal(typeof module.meta, 'function', 'module registers a deferred metadata factory');
+const metadata = module.meta();
+assert.deepEqual(Object.keys(metadata.stylesheets), ['client.css']);
+assert.equal(typeof metadata.stylesheets['client.css'].text, 'function');
+assert.match(metadata.stylesheets['client.css'].text({ asset: (reference) => reference }), /\.dsh-spotlight-panel\{/);
 const plugin = module.factory((specifier) => {
   if (specifier === 'react') return renderer.React;
   throw new Error(`unexpected require: ${specifier}`);
@@ -393,9 +415,7 @@ assert.deepEqual([...plugin.inject], ['slots']);
 const environment = makeContext(document, renderer);
 assert.doesNotThrow(() => plugin.apply(environment.ctx), 'apply must not throw (the previous `styles is not defined` boot failure)');
 
-assert.equal(document.styleTags.length, 1, 'apply injects exactly one owned stylesheet');
-assert.equal(document.styleTags[0].dataset.pluginCss, 'dsh-spotlight/client.css');
-assert.match(document.styleTags[0].textContent, /dsh-spotlight-panel/);
+assert.equal(document.createdElements.length, 0, 'apply leaves stylesheet ownership to the renderer');
 
 assert.equal(environment.calls.localeRegister.length, 1, 'dictionaries register once through the object form');
 const [namespace, dictionaries] = environment.calls.localeRegister[0];
@@ -624,6 +644,8 @@ assert.ok(input, 'the palette renders its search input');
 // Nested function components are rendered by render(), so the tree is flat.
 const classes = tree.map((node) => node.props?.className).filter(Boolean);
 assert.ok(classes.includes('dsh-spotlight-panel'), 'the panel is rendered');
+const backdrop = tree.find((node) => node.props?.className === 'dsh-spotlight-backdrop');
+assert.equal(backdrop.props['data-window-drag-exclude'], true, 'the overlay opts out of Desktop window dragging');
 
 // Filter to the theme commands.
 input.props.onChange({ target: { value: 'theme' } });
@@ -643,14 +665,14 @@ assert.equal(spotlight.isOpen(), false, 'running a command closes the palette');
 assert.equal(renderer.render(slotElement), null);
 
 /* ------------------------------------------------------------------ *
- * Re-apply (HMR / disable-enable) is idempotent for the stylesheet and
- * reusable for the locale namespace.
+ * Re-apply (HMR / disable-enable) reuses a live locale namespace and leaves
+ * stylesheet ownership to the renderer.
  * ------------------------------------------------------------------ */
 const second = makeContext(document, renderer);
 const secondGet = second.ctx.get.bind(second.ctx);
 second.ctx.get = (name) => (name === 'locale' ? environment.locale : secondGet(name));
 assert.doesNotThrow(() => plugin.apply(second.ctx), 'a re-apply must not throw');
-assert.equal(document.styleTags.length, 1, 're-apply does not duplicate the stylesheet');
+assert.equal(document.createdElements.length, 0, 're-apply never installs a stylesheet side effect');
 assert.equal(environment.calls.localeRegister.length, 1, 'a live namespace from the earlier mount is reused');
 
 console.log('dsh-spotlight: client verification passed');

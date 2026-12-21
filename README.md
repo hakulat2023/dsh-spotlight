@@ -55,16 +55,16 @@ English | [中文](README.zh.md)
 - **Extensible registry.** Other client plugins contribute commands through the
   `spotlight` service. Titles, groups, keywords, and hints are searchable in
   English and Chinese.
-- **Owned resources.** The stylesheet is injected during bundle materialization
-  and claimed by the module system; the locale dictionary, command registry,
-  shortcut entries, and overlay slot are registered as Cordis effects, so
-  disable / HMR teardown removes them.
+- **Owned resources.** The stylesheet is exposed through the Client module's
+  deferred `meta()` and installed by the DSH renderer; the locale dictionary,
+  command registry, shortcut entries, and overlay slot are registered as
+  Cordis effects, so disable / HMR teardown removes them.
 
 ## Requirements
 
 | | |
 |---|---|
-| DeepSeek Harness | `0.2.x` (developed and verified against `0.2.1-rc.5`) |
+| DeepSeek Harness | `^0.3.0-rc.4` (developed and verified against `0.3.0-rc.4`) |
 | Surface | Web client (`dsh-web-app`) or the desktop app |
 | Node.js | not needed for the plugin itself; the test suite runs on Node 20+ |
 | Build | none — the browser bundle is hand-written JavaScript |
@@ -77,10 +77,10 @@ The package is a DSH **bundle**: `package.json` declares `dsh.bundle.patch` and
 ### From GitHub
 
 ```bash
-dsh plugin --profile desktop add github:hakulat2023/dsh-spotlight#v1.0.3
+dsh plugin --profile desktop add github:hakulat2023/dsh-spotlight#v1.1.0
 ```
 
-Omit `#v1.0.3` to track the default branch.
+Omit `#v1.1.0` to track the default branch.
 
 ### From a local checkout
 
@@ -95,12 +95,11 @@ The installer must leave `dsh-spotlight` in the profile's
 bundle selection never composes the host row, so the client half never reaches
 the module graph.
 
-**Restart the application after installing or updating.** The host half is a
-Node module and the running process keeps the module generation it already
-loaded; the client module graph also snapshots each bundle before publication,
-so a page reload alone can keep serving the previous bundle. A restart
-guarantees the new client half and re-registers the palette shortcut with the
-native keyboard bridge.
+**Reload after installing or updating.** With HMR enabled, DSH recomposes an
+installed bundle and updates open pages without restarting the application. If
+the palette is not visible immediately, reload the page or restart the
+application; this also re-registers the palette shortcut with the native
+keyboard bridge.
 
 ## Use
 
@@ -201,10 +200,12 @@ interface SpotlightService {
 - **Host half** (`index.js`) is a no-op Cordis row. Its only job is to make the
   package a loader entry; the client half is what users see.
 - **Client half** (`client.js`) is one `window.__ModuleLoader__.load({ id,
-  factory })` module. It requires only `react` from the shared platform table.
-- **One stylesheet.** The CSS is inserted during bundle materialization and
-  claimed by the module system (`data-plugin-css`), so disable/HMR teardown
-  removes it without a manual listener.
+  factory, meta })` module. It requires only `react` from the shared platform
+  table.
+- **One stylesheet.** The CSS is returned by the module's deferred `meta()`
+  factory as a `client.css` metadata descriptor. DSH's renderer installs the
+  owned `<style data-plugin data-path>` element, so disable/HMR teardown
+  removes it without a global DOM side effect.
 - **One overlay slot.** The palette registers into `shell.overlay` and returns
   `null` while closed, so it costs one inert slot entry when unused.
 - **Owned effects.** Locale dictionaries, built-in commands, the `spotlight`
@@ -285,10 +286,11 @@ npm test
 ```
 
 `test/verify.mjs` evaluates `client.js` in a VM with DOM, React, and Cordis
-context doubles. It asserts that apply registers one owned stylesheet, one
-locale namespace, the built-in commands, the `spotlight` service, the keyboard
-listener, and the `shell.overlay` entry; it then renders the palette, filters
-it, runs first-class and mirrored commands, and closes it.
+context doubles. It asserts that module evaluation exposes one renderer-owned
+stylesheet through `meta()` without touching the DOM, and that apply registers
+one locale namespace, the built-in commands, the `spotlight` service, the
+keyboard listener, and the `shell.overlay` entry; it then renders the palette,
+filters it, runs first-class and mirrored commands, and closes it.
 
 The test suite has no dependencies. It runs on Node 20+ and is exercised by the
 GitHub Actions workflow in `.github/workflows/test.yml`.
@@ -296,7 +298,7 @@ GitHub Actions workflow in `.github/workflows/test.yml`.
 For manual verification, boot any profile that composes the bundle:
 
 ```bash
-dsh plugin --profile web add github:hakulat2023/dsh-spotlight#v1.0.3
+dsh plugin --profile web add github:hakulat2023/dsh-spotlight#v1.1.0
 dsh --profile web --no-open --port 0
 ```
 
